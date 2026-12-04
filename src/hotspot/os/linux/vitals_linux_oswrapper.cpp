@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2022 SAP SE. All rights reserved.
+ * Copyright (c) 2022, 2026 SAP SE. All rights reserved.
  * Copyright (c) 2022, Oracle and/or its affiliates. All rights reserved.
  *
  * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
@@ -27,10 +27,12 @@
 #include "precompiled.hpp"
 
 #include "jvm_io.h"
+#include "os_linux.hpp"
 #include "osContainer_linux.hpp"
 #include "vitals_linux_oswrapper.hpp"
 #include "logging/log.hpp"
 #include "runtime/os.hpp"
+#include "runtime/timerTrace.hpp"
 #include "utilities/globalDefinitions.hpp"
 #include "vitals/vitals_internals.hpp"
 
@@ -62,6 +64,7 @@ static const int num_seconds_until_update = 1;
 
 class ProcFile {
   char* _buf;
+  const char* _filename;
 
   // To keep the code simple, I just use a fixed sized buffer.
   enum { bufsize = 64*K };
@@ -70,6 +73,7 @@ public:
 
   ProcFile() : _buf(NULL) {
     _buf = (char*)os::malloc(bufsize, mtInternal);
+    _filename = "<invalid>";
   }
 
   ~ProcFile () {
@@ -88,6 +92,8 @@ public:
     _buf[bytes_read] = '\0';
 
     ::fclose(f);
+    // All filenames we get are live for the time we need it. No need to strdup.
+    _filename = filename;
 
     return bytes_read > 0 && bytes_read < bufsize;
   }
@@ -95,12 +101,13 @@ public:
   const char* text() const { return _buf; }
 
   // Utility function; parse a number string as value_t
-  static value_t as_value(const char* text, size_t scale = 1) {
+  static value_t as_value(const char* prefix, const char* text, size_t scale = 1) {
     value_t value;
     errno = 0;
     char* endptr = NULL;
     value = (value_t)::strtoll(text, &endptr, 10);
     if (endptr == text || errno != 0) {
+      log_debug(vitals, os)("Failed to parse %s: \"%s\"", prefix, text);
       value = INVALID_VALUE;
     } else {
       value *= scale;
@@ -111,7 +118,7 @@ public:
   // Return the start of the file, as number. Useful for proc files which
   // contain a single number. Returns INVALID_VALUE if value did not parse
   value_t as_value(size_t scale = 1) const {
-    return as_value(_buf, scale);
+    return as_value(_filename, _buf, scale);
   }
 
   const char* get_prefixed_line(const char* prefix) const {
@@ -124,7 +131,10 @@ public:
     if (s != NULL) {
       errno = 0;
       const char* p = s + ::strlen(prefix);
-      return as_value(p, scale);
+      value = as_value(prefix, p, scale);
+      log_trace(vitals, os)("Reading \"%s\": %llu", prefix, (unsigned long long) value);
+    } else {
+      log_debug(vitals, os)("Could not find prefix \"%s\"", prefix);
     }
     return value;
   }
@@ -215,15 +225,6 @@ static void mallinfo_init() {
 #undef MALLINFO_MEMBER_DO
 
 #endif // __GLIBC__
-
-// Helper function, returns true if string is a numerical id
-static bool is_numerical_id(const char* s) {
-  const char* p = s;
-  while(*p >= '0' && *p <= '9') {
-    p ++;
-  }
-  return *p == '\0' ? true : false;
-}
 
 /////////////// cgroup stuff
 // We use part of the hotspot cgroup wrapper, but not all of it.
@@ -488,37 +489,7 @@ ALL_VALUES_DO(RESETVAL)
     }
   }
 
-  // Number of processes: iterate over /proc/<pid> and count.
-  // Number of threads: read "num_threads" from /proc/<pid>/stat
-  {
-    DIR* d = ::opendir("/proc");
-    if (d != NULL) {
-      value_t v_p = 0;
-      value_t v_t = 0;
-      struct dirent* en = NULL;
-      do {
-        en = ::readdir(d);
-        if (en != NULL) {
-          if (is_numerical_id(en->d_name)) {
-            v_p ++;
-            char tmp[128];
-            jio_snprintf(tmp, sizeof(tmp), "/proc/%s/stat", en->d_name);
-            if (bf.read(tmp)) {
-              const char* text = bf.text();
-              // See man proc(5)
-              // (20) num_threads  %ld
-              long num_threads = 0;
-              ::sscanf(text, "%*d %*s %*c %*d %*d %*d %*d %*d %*u %*u %*u %*u %*u %*u %*u %*d %*d %*d %*d %ld", &num_threads);
-              v_t += num_threads;
-            }
-          }
-        }
-      } while(en != NULL);
-      ::closedir(d);
-      _syst_p = v_p;
-      _syst_t = v_t;
-    }
-  }
+  os::Linux::get_total_procs_and_threads(&_syst_p, nullptr);
 
   if (bf.read("/proc/self/io")) {
     _proc_io_rd = bf.parsed_prefixed_value("rchar:");
@@ -532,9 +503,13 @@ ALL_VALUES_DO(RESETVAL)
     // (15) stime  %lu
     long unsigned cpu_utime = 0;
     long unsigned cpu_stime = 0;
-    ::sscanf(text, "%*d %*s %*c %*d %*d %*d %*d %*d %*u %*u %*u %*u %*u %lu %lu", &cpu_utime, &cpu_stime);
-    _proc_cpu_us = cpu_utime;
-    _proc_cpu_sy = cpu_stime;
+    const char* prefix_end = strrchr(text, ')');
+
+    if ((prefix_end != nullptr) &&
+        (::sscanf(prefix_end + 1, " %*c %*d %*d %*d %*d %*d %*u %*u %*u %*u %*u %lu %lu", &cpu_utime, &cpu_stime) == 2)) {
+      _proc_cpu_us = cpu_utime;
+      _proc_cpu_sy = cpu_stime;
+    }
   }
 
 #ifdef __GLIBC__
@@ -555,6 +530,14 @@ ALL_VALUES_DO(RESETVAL)
     }
   }
 #endif // __GLIBC__
+
+  if ((VitalsSampleInterval < 30) && (_syst_tr != INVALID_VALUE)) {
+    // For short sample times we use the number of runnable and running threads
+    // to approximate the load average in that interval.
+    _syst_load_average = (value_t) MAX2(0.0, _syst_tr * get_proc_scale_factor());
+  } else {
+    _syst_load_average = get_load_avg_from_os_interface();
+  }
 
   first_call = false;
 

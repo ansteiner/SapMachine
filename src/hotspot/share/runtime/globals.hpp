@@ -244,8 +244,10 @@ const int ObjectAlignmentInBytes = 8;
                                                                             \
   product(size_t, LargePageSizeInBytes, 0,                                  \
           "Maximum large page size used (0 will use the default large "     \
-          "page size for the environment as the maximum)")                  \
+          "page size for the environment as the maximum) "                  \
+          "(must be a power of 2)")                                         \
           range(0, max_uintx)                                               \
+          constraint(LargePageSizeInBytesConstraintFunc, AtParse)           \
                                                                             \
   product(size_t, LargePageHeapSizeThreshold, 128*M,                        \
           "Use large pages if maximum heap is at least this big")           \
@@ -329,6 +331,12 @@ const int ObjectAlignmentInBytes = 8;
                                                                             \
   product(bool, UseChaCha20Intrinsics, false, DIAGNOSTIC,                   \
           "Use intrinsics for the vectorized version of ChaCha20")          \
+                                                                            \
+  product(bool, UseKyberIntrinsics, false, DIAGNOSTIC,                      \
+          "Use intrinsics for the vectorized version of Kyber")             \
+                                                                            \
+  product(bool, UseDilithiumIntrinsics, false, DIAGNOSTIC,                  \
+          "Use intrinsics for the vectorized version of Dilithium")         \
                                                                             \
   product(bool, UseMD5Intrinsics, false, DIAGNOSTIC,                        \
           "Use intrinsics for MD5 crypto hash function")                    \
@@ -523,13 +531,13 @@ const int ObjectAlignmentInBytes = 8;
           "The size of the short term vitals table in hours")               \
           range(1, 365 * 24)                                                \
                                                                             \
-  product(uintx, VitalsLongTermSampleIntervalMinutes, 60,                   \
+  product(uintx, VitalsLongTermSampleIntervalMinutes, 10,                   \
           "Vitals sample rate interval in minutes for the long term table " \
-          "(default 60)")                                                   \
+          "(default 10)")                                                   \
           range(1, 365 * 24 * 60)                                           \
                                                                             \
-  product(uintx, VitalsLongTermTableDays, 14,                               \
-          "The size of the long term vitals table in days")                 \
+  product(uintx, VitalsLongTermTableDays, 7,                                \
+          "The size of the long term vitals table in days (default 7)")     \
           range(1, 10 * 365)                                                \
                                                                             \
   product(bool, VitalsLockFreeSampling, false, DIAGNOSTIC,                  \
@@ -708,6 +716,38 @@ const int ObjectAlignmentInBytes = 8;
           "level of the dump file. 0 (the default) disables gzip "          \
           "compression. Otherwise the level must be between 1 and 9.")      \
           range(0, 9)                                                       \
+                                                                            \
+/* SapMachine 2026-06-16: Allow to overwrite the heap dump file. */         \
+  product(bool, HeapDumpOverwrite, false, MANAGEABLE,                       \
+          "If enabled, the heap dump on out of memory error can "           \
+          "overwrite an already existing file.")                            \
+                                                                            \
+  /* SapMachine 2026-06-16: For upward compatibility. */                    \
+  product(uint, HeapDumpParallelism, 0, MANAGEABLE,                         \
+          "This is ignored.")                                               \
+          range(0, 100000)                                                  \
+                                                                            \
+  /* SapMachine 2026-06-16: Allow to skip content of arrays in dumps.*/     \
+  product(bool, LimitPrimitiveArrayContentInHeapDump, false, MANAGEABLE,    \
+          "If enabled, the content of primitive arrays is not completely "  \
+          "written to a heap dump for large arrays. Note that this only "   \
+          "really saves space, if the compression of the heap dump is "     \
+          "enabled too, since the skipped elements are written as "         \
+          "0 or false.")                                                    \
+                                                                            \
+  /* SapMachine 2026-06-16: Allow to skip content of arrays in dumps.*/     \
+  product(int, StringLikeContentSizeLimitInHeapDump, 120, MANAGEABLE,       \
+          "The number of entries in primitive char and byte arrays to "     \
+          "not skip in a heap dump when "                                   \
+          "LimitPrimitiveArrayContentInHeapDump is enabled.")               \
+          range(0, 100000)                                                  \
+                                                                            \
+  /* SapMachine 2026-06-16: Allow to skip contents of arrays in dumps.*/    \
+  product(int, ArrayContentSizeLimitInHeapDump, 50, MANAGEABLE,             \
+          "The number of entries in a primitive array other than char and " \
+          "byte arrays to not skip in a heap dump when "                    \
+          "LimitPrimitiveArrayContentInHeapDump is enabled.")               \
+          range(0, 100000)                                                  \
                                                                             \
   product(ccstr, NativeMemoryTracking, DEBUG_ONLY("summary") NOT_DEBUG("off"), \
           "Native memory tracking options")                                 \
@@ -2144,6 +2184,23 @@ const int ObjectAlignmentInBytes = 8;
           "more eagerly at the cost of higher overhead. A value of 0 "      \
           "(default) disables native heap trimming.")                       \
           range(0, UINT_MAX)                                                \
+                                                                            \
+  product(bool, UseThreadsLockThrottleLock, true, DIAGNOSTIC,               \
+          "Use an extra lock during Thread start and exit to alleviate"     \
+          "contention on Threads_lock.")                                    \
+                                                                            \
+  product(bool, UseSecondarySupersCache, true, DIAGNOSTIC,                  \
+                "Use secondary supers cache during subtype checks.")        \
+                                                                            \
+  product(bool, UseSecondarySupersTable, false, DIAGNOSTIC,                 \
+                "Use hash table to lookup secondary supers.")               \
+                                                                            \
+  product(bool, VerifySecondarySupers, false, DIAGNOSTIC,                   \
+          "Check that linear and hashed secondary lookups return the same result.") \
+                                                                            \
+  product(bool, StressSecondarySupers, false, DIAGNOSTIC,                   \
+          "Use a terrible hash function in order to generate many collisions.") \
+                                                                            \
 
 // end of RUNTIME_FLAGS
 

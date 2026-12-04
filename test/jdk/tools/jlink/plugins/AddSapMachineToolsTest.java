@@ -51,7 +51,6 @@ public class AddSapMachineToolsTest {
             "bin/asprof",
             "lib/" + System.mapLibraryName("asyncProfiler"),
             "lib/async-profiler.jar",
-            "lib/converter.jar",
             "legal/async/CHANGELOG.md",
             "legal/async/LICENSE",
             "legal/async/README.md"
@@ -73,7 +72,7 @@ public class AddSapMachineToolsTest {
 
         // async profiler is only available on a subset of platforms
         boolean shouldHaveAsync = Platform.isOSX() ||
-                (Platform.isLinux() && (Platform.isAArch64() || Platform.isPPC() || Platform.isX64()) && !Platform.isMusl());
+                (Platform.isLinux() && (Platform.isAArch64() || Platform.isX64()) && !Platform.isMusl());
 
         Path sourceJavaHome = Path.of(System.getProperty("java.home"));
 

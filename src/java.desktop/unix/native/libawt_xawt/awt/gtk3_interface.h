@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2005, 2024, Oracle and/or its affiliates. All rights reserved.
+ * Copyright (c) 2005, 2026, Oracle and/or its affiliates. All rights reserved.
  * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
  *
  * This code is free software; you can redistribute it and/or modify it
@@ -399,6 +399,7 @@ static gboolean (*fp_g_str_has_prefix)(const gchar *str, const gchar *prefix);
 static gchar** (*fp_g_strsplit)(const gchar *string, const gchar *delimiter,
            gint max_tokens);
 static void (*fp_g_strfreev)(gchar **str_array);
+static gchar* (*fp_g_strconcat)(const gchar* string1, ...);
 
 
 static cairo_surface_t* (*fp_cairo_image_surface_create)(cairo_format_t format,
@@ -738,6 +739,8 @@ static GVariant *(*fp_g_variant_new_boolean)(gboolean value);
 
 static GVariant *(*fp_g_variant_new_uint32)(guint32 value);
 
+static gchar *(*fp_g_variant_print) (GVariant* value, gboolean type_annotate);
+
 static void (*fp_g_variant_get)(GVariant *value,
                                 const gchar *format_string,
                                 ...);
@@ -746,6 +749,10 @@ static const gchar *(*fp_g_variant_get_string)(GVariant *value,
                                                gsize *length);
 
 static guint32 (*fp_g_variant_get_uint32)(GVariant *value);
+
+static const gchar *(*fp_g_variant_get_type_string)(GVariant *value);
+
+static gboolean (*fp_g_variant_is_of_type)(GVariant *value, const GVariantType *type);
 
 static gboolean (*fp_g_variant_lookup)(GVariant *dictionary,
                                        const gchar *key,
@@ -807,5 +814,7 @@ static void (*fp_g_error_free)(GError *error);
 static gint (*fp_g_unix_fd_list_get)(GUnixFDList *list,
                                      gint index_,
                                      GError **error);
+
+static gint (*fp_g_unix_fd_list_get_length)(GUnixFDList* list);
 
 #endif /* !_GTK3_INTERFACE_H */

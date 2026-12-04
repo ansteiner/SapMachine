@@ -164,6 +164,8 @@ module java.base {
         jdk.net,
         // SapMachine 2024-06-12: process group extension
         jdk.sapext,
+        // SapMachine 2026-04-13: symlink support for zipfs entries in sapext.
+        jdk.zipfs,
         jdk.sctp,
         jdk.crypto.cryptoki;
     exports jdk.internal.foreign to
@@ -276,6 +278,7 @@ module java.base {
         jdk.random;
     exports jdk.internal.util to
         java.desktop,
+        java.net.http,
         java.prefs,
         java.security.jgss,
         java.smartcardio,
@@ -330,6 +333,7 @@ module java.base {
     exports sun.security.internal.spec to
         jdk.crypto.cryptoki;
     exports sun.security.jca to
+        java.security.sasl,
         java.smartcardio,
         jdk.crypto.ec,
         jdk.crypto.cryptoki,
